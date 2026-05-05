@@ -82,26 +82,33 @@ while [ $j -le $length ]; do                                                    
     fi
   done
 
-  add=rsync://ftp.ncbi.nlm.nih.gov/genomes/all/$GCX/$add*/                      # See end.
-  if [ "$motd_flag" == "0" ]; then                                              # Only print NCBI MOTD once.
-    motd_flag=1
-    rsync -r --include "*_feature_table.txt.gz" --include "*_protein.faa.gz" --exclude="*" $add ./
-  else
-    rsync -r --no-motd --include "*_feature_table.txt.gz" --include "*_protein.faa.gz" --exclude="*" $add ./
-  fi
+acc=${DOWNLOAD[j]}
 
-  #old rsync code using exclude isntead of include
-  #add=rsync://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/$add*/                       # See below.
-  #if [ "$motd_flag" == "0" ]; then                                              # Only print NCBI MOTD once.
-  #  motd_flag=1
-  #  rsync -r --exclude=*gpff* --exclude=md5checksums.txt --exclude=*rna*\
-  #  --exclude=*annotation* --exclude=*genomic* --exclude=*assembly* \
-  #  --exclude=*count* --exclude=*transl* --exclude=READ* --exclude=*wgsmaster* $add ./
-  #else
-  #  rsync -r --no-motd --exclude=*gpff* --exclude=md5checksums.txt --exclude=*rna*\
-  #  --exclude=*annotation* --exclude=*genomic* --exclude=*assembly* \
-  #  --exclude=*count* --exclude=*transl* --exclude=READ* --exclude=*wgsmaster* $add ./
-  #fi
+GCX=${acc:0:3}
+digits=$(echo "$acc" | sed -E 's/^GC[AF]_([0-9]{9})\..*/\1/')
+
+part1=${digits:0:3}
+part2=${digits:3:3}
+part3=${digits:6:3}
+
+base_url="https://ftp.ncbi.nlm.nih.gov/genomes/all/$GCX/$part1/$part2/$part3"
+
+assembly_dir=$(
+  curl -fsSL "$base_url/" |
+    grep -oE "href=\"${acc}_[^\"]+/\"" |
+    head -n 1 |
+    sed -E 's/href="([^"]+)\/"/\1/'
+)
+
+if [ -z "$assembly_dir" ]; then
+  echo "ERROR: could not find assembly directory for $acc at $base_url"
+  exit 1
+fi
+
+assembly_url="$base_url/$assembly_dir"
+
+curl -fL --retry 3 --retry-delay 5 -O "$assembly_url/${assembly_dir}_feature_table.txt.gz"
+curl -fL --retry 3 --retry-delay 5 -O "$assembly_url/${assembly_dir}_protein.faa.gz"
 
   check=${DOWNLOAD[j]}                                                          # Check if both protein and feature_table file were downloaded.
   #echo $check
